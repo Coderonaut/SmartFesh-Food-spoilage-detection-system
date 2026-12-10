@@ -1,8 +1,27 @@
+# Node / Vite applet ignores
 node_modules/
 build/
 dist/
 coverage/
-.DS_Store
 *.log
 .env*
 !.env.example
+
+# Python environments & caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Jupyter & Colab checkpoints
+.ipynb_checkpoints/
+
+# OS clutter
+.DS_Store
+Thumbs.db
+
+# Keep raw image folders out of GitHub (store .gitkeep only)
+data/raw_images/*
+!data/raw_images/.gitkeep

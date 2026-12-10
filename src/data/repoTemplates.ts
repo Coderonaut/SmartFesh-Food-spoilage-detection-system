@@ -594,14 +594,15 @@ def fuse_modalities(
     language: 'python',
     summary: 'Local Streamlit + Matplotlib dashboard supporting live PySerial, CSV Replay Mode, webcam CV, and Arduino feedback.',
     content: `"""Phase 2 & 4: SmartFresh Streamlit + Matplotlib Exhibition Dashboard."""
-from pathlib import Path
+import time
 import cv2
 import joblib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import serial
 import streamlit as st
-from config.settings import DATA_RAW_GAS, MODELS_DIR, STAGE_TO_ARDUINO_CMD
+from config.settings import BAUD_RATE, DATA_RAW_GAS, DEFAULT_SERIAL_PORT, MODELS_DIR, STAGE_TO_ARDUINO_CMD
 from src.features_gas import GAS_FEATURE_COLUMNS, engineer_gas_features
 from src.fusion import fuse_modalities
 from src.vision_features import VISION_FEATURE_NAMES, extract_features_from_bgr
@@ -613,6 +614,7 @@ st.caption("Experimental prototype for Science Fest 2026 (Eco-Sense & The Circul
 with st.sidebar:
     st.header("Operating Mode")
     mode = st.radio("Gas Input Source", ["Replay Recorded Trial CSV", "Live Arduino Serial"])
+    serial_port = st.text_input("Serial Port", value=DEFAULT_SERIAL_PORT)
     gas_weight = st.slider("Gas Modality Weight", 0.0, 1.0, 0.55, 0.05)
     st.warning(
         "Scientific Guardrail: MQ135 is a broad VOC sensor influenced by ambient air, "
@@ -648,6 +650,36 @@ with col_gas:
                 probs = gas_bundle["model"].predict_proba(latest_x)[0]
                 gas_proba = dict(zip(gas_bundle["classes"], probs))
                 st.metric("Gas Prediction", max(gas_proba, key=gas_proba.get))
+    else:
+        if st.button("Sample 12s Window from Arduino"):
+            rows = []
+            try:
+                with serial.Serial(serial_port, BAUD_RATE, timeout=2) as ser:
+                    time.sleep(2.0)
+                    for _ in range(12):
+                        line = ser.readline().decode("utf-8", errors="ignore").strip()
+                        parts = line.split(",")
+                        if len(parts) >= 2 and parts[1].strip().isdigit():
+                            rows.append({
+                                "timestamp_ms": int(parts[0].strip()),
+                                "raw_adc": int(parts[1].strip()),
+                                "mode": parts[2].strip() if len(parts) > 2 else "LOCAL",
+                                "trial_id": "live_window",
+                            })
+                    if rows:
+                        df_live = pd.DataFrame(rows)
+                        baseline = gas_bundle["baseline_adc"] if gas_bundle else float(df_live["raw_adc"].min())
+                        feat = engineer_gas_features(df_live, baseline_adc=baseline, exclude_warmup=False)
+                        st.line_chart(feat[["raw_adc", "rolling_mean"]])
+                        if gas_bundle and not feat.empty:
+                            probs = gas_bundle["model"].predict_proba(feat[GAS_FEATURE_COLUMNS].iloc[[-1]])[0]
+                            gas_proba = dict(zip(gas_bundle["classes"], probs))
+                            pred_label = max(gas_proba, key=gas_proba.get)
+                            st.metric("Live Gas Prediction", pred_label)
+                            cmd = STAGE_TO_ARDUINO_CMD.get(pred_label, "L")
+                            ser.write(f"{cmd}\\n".encode("utf-8"))
+            except Exception as exc:
+                st.error(f"Serial connection failed on {serial_port}: {exc}")
 
 vis_proba = None
 with col_vis:
@@ -670,5 +702,19 @@ if gas_proba and vis_proba:
     st.write(diagnostic)
     st.caption(f"Arduino closed-loop command ready: {STAGE_TO_ARDUINO_CMD.get(fused_label, 'L')}")
 `,
+  },
+  {
+    path: 'src/__init__.py',
+    phase: 'Phase 0',
+    language: 'python',
+    summary: 'Marks src/ as a Python package so python -m src.<module> imports resolve cleanly.',
+    content: `# Marks src as a Python package.\n`,
+  },
+  {
+    path: 'config/__init__.py',
+    phase: 'Phase 0',
+    language: 'python',
+    summary: 'Marks config/ as a Python package for clean relative imports.',
+    content: `# Marks config as a Python package.\n`,
   },
 ];
