@@ -1,0 +1,6 @@
+{
+  "name": "SmartFresh — Multimodal Food Freshness Monitor",
+  "description": "Experimental Arduino MQ135 gas and webcam visual food freshness monitoring workbench for Science Fest 2026.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
